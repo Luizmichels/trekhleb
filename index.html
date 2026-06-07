@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digit Recognizer — MLP</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d0d1a;
+      color: #dde1f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      font-size: 0.88rem;
+      color: #6b7280;
+      margin-top: 6px;
+    }
+
+    /* ── Layout principal ─────────────────────── */
+    .app {
+      display: flex;
+      gap: 48px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* ── Lado do canvas ───────────────────────── */
+    .canvas-side {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .canvas-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #4b5563;
+    }
+
+    #canvas {
+      background: #000;
+      border-radius: 14px;
+      border: 2px solid #1f2937;
+      cursor: crosshair;
+      touch-action: none;
+      box-shadow: 0 0 40px rgba(92, 107, 192, 0.15);
+    }
+
+    /* Preview 28×28 */
+    .preview-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #previewCanvas {
+      border-radius: 6px;
+      border: 1px solid #1f2937;
+      image-rendering: pixelated;
+    }
+
+    .preview-label {
+      font-size: 0.7rem;
+      color: #4b5563;
+    }
+
+    /* Botões */
+    .buttons {
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      padding: 10px 26px;
+      border-radius: 9px;
+      border: none;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s, transform 0.1s;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-clear {
+      background: #1a1a2e;
+      color: #9ca3af;
+      border: 1px solid #2d3748;
+    }
+
+    .btn-clear:hover {
+      background: #252540;
+      color: #e5e7eb;
+    }
+
+    .btn-predict {
+      background: #4f5fb8;
+      color: #fff;
+      min-width: 130px;
+    }
+
+    .btn-predict:hover:not(:disabled) {
+      background: #6875c7;
+    }
+
+    .btn-predict:disabled {
+      background: #1f2937;
+      color: #4b5563;
+      cursor: default;
+    }
+
+    /* Erro */
+    .error-box {
+      background: #2d1515;
+      border: 1px solid #7f2020;
+      color: #fca5a5;
+      border-radius: 9px;
+      padding: 10px 16px;
+      font-size: 0.82rem;
+      max-width: 300px;
+      display: none;
+    }
+
+    /* ── Lado dos resultados ──────────────────── */
+    .results-side {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      min-width: 260px;
+    }
+
+    /* Dígito principal */
+    .main-result {
+      text-align: center;
+    }
+
+    .digit-box {
+      font-size: 6rem;
+      font-weight: 900;
+      color: #818cf8;
+      line-height: 1;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.3s;
+    }
+
+    .digit-box.placeholder {
+      font-size: 1rem;
+      color: #374151;
+    }
+
+    .confidence-text {
+      font-size: 0.82rem;
+      color: #6b7280;
+      margin-top: 8px;
+      min-height: 1.2em;
+    }
+
+    /* Barras */
+    .bars-section {}
+
+    .bars-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #4b5563;
+      margin-bottom: 14px;
+    }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+
+    .bar-row.highlighted .bar-num {
+      color: #a5b4fc;
+      font-weight: 700;
+    }
+
+    .bar-num {
+      font-size: 0.85rem;
+      width: 18px;
+      text-align: right;
+      color: #6b7280;
+      transition: color 0.3s;
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 10px;
+      background: #111827;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: #2d3a7c;
+      width: 0%;
+      transition: width 0.45s cubic-bezier(.4, 0, .2, 1), background 0.3s;
+    }
+
+    .bar-row.highlighted .bar-fill {
+      background: #6875c7;
+    }
+
+    .bar-pct {
+      font-size: 0.75rem;
+      color: #4b5563;
+      width: 40px;
+      text-align: right;
+      transition: color 0.3s;
+    }
+
+    .bar-row.highlighted .bar-pct {
+      color: #a5b4fc;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>✏️ Digit Recognizer</h1>
+    <p>Desenhe um dígito (0–9) no canvas e clique em <strong>Classificar</strong></p>
+  </header>
+
+  <div class="app">
+
+    <!-- ── Canvas ──────────────────────────── -->
+    <div class="canvas-side">
+      <div class="canvas-label">Área de desenho</div>
+      <canvas id="canvas" width="280" height="280"></canvas>
+
+      <div class="preview-wrap">
+        <canvas id="previewCanvas" width="28" height="28" style="width:56px;height:56px;"></canvas>
+        <span class="preview-label">preview 28×28 enviado ao modelo</span>
+      </div>
+
+      <div class="buttons">
+        <button class="btn-clear" onclick="clearCanvas()">Limpar</button>
+        <button class="btn-predict" id="btnPredict" onclick="predict()">Classificar</button>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+    </div>
+
+    <!-- ── Resultados ──────────────────────── -->
+    <div class="results-side">
+
+      <div class="main-result">
+        <div class="digit-box placeholder" id="digitDisplay">?</div>
+        <div class="confidence-text" id="confidenceText">desenhe e clique em Classificar</div>
+      </div>
+
+      <div class="bars-section">
+        <div class="bars-title">Probabilidade por classe</div>
+        <div id="barsContainer"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // ── Configuração ────────────────────────────────────────────────
+    const API_URL = 'http://127.0.0.1:5000/predict';
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const preview = document.getElementById('previewCanvas');
+    const prevCtx = preview.getContext('2d');
+
+    let drawing = false;
+    let hasContent = false;
+
+    // Inicializa canvas preto (padrão MNIST: branco sobre preto)
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // ── Constrói barras ─────────────────────────────────────────────
+    const barsContainer = document.getElementById('barsContainer');
+    for (let i = 0; i <= 9; i++) {
+      barsContainer.innerHTML += `
+        <div class="bar-row" id="row-${i}">
+          <div class="bar-num">${i}</div>
+          <div class="bar-track"><div class="bar-fill" id="bar-${i}"></div></div>
+          <div class="bar-pct" id="pct-${i}">—</div>
+        </div>`;
+    }
+
+    // ── Eventos do mouse ────────────────────────────────────────────
+    canvas.addEventListener('mousedown', e => { drawing = true; hasContent = true; startPath(e); });
+    canvas.addEventListener('mousemove', e => { if (drawing) drawPath(e); });
+    canvas.addEventListener('mouseup', () => { drawing = false; ctx.beginPath(); });
+    canvas.addEventListener('mouseleave', () => { drawing = false; ctx.beginPath(); });
+
+    // Eventos touch (mobile/tablet)
+    canvas.addEventListener('touchstart', e => { e.preventDefault(); drawing = true; hasContent = true; startPath(e.touches[0]); }, { passive: false });
+    canvas.addEventListener('touchmove', e => { e.preventDefault(); if (drawing) drawPath(e.touches[0]); }, { passive: false });
+    canvas.addEventListener('touchend', () => { drawing = false; ctx.beginPath(); });
+
+    function getPos(e) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - r.left) * (canvas.width / r.width),
+        y: (e.clientY - r.top) * (canvas.height / r.height)
+      };
+    }
+
+    function startPath(e) {
+      const p = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    }
+
+    function drawPath(e) {
+      const p = getPos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      updatePreview();
+    }
+
+    // ── Preview 28×28 ───────────────────────────────────────────────
+    function updatePreview() {
+      prevCtx.clearRect(0, 0, 28, 28);
+      prevCtx.drawImage(canvas, 0, 0, 28, 28);
+    }
+
+    // ── Limpar ──────────────────────────────────────────────────────
+    function clearCanvas() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.beginPath();
+      prevCtx.clearRect(0, 0, 28, 28);
+      hasContent = false;
+
+      document.getElementById('digitDisplay').textContent = '?';
+      document.getElementById('digitDisplay').classList.add('placeholder');
+      document.getElementById('confidenceText').textContent = 'desenhe e clique em Classificar';
+      document.getElementById('errorBox').style.display = 'none';
+
+      for (let i = 0; i <= 9; i++) {
+        document.getElementById(`bar-${i}`).style.width = '0%';
+        document.getElementById(`pct-${i}`).textContent = '—';
+        document.getElementById(`row-${i}`).classList.remove('highlighted');
+      }
+    }
+
+    // ── Classificar ─────────────────────────────────────────────────
+    async function predict() {
+      if (!hasContent) return;
+
+      const btn = document.getElementById('btnPredict');
+      btn.disabled = true;
+      btn.textContent = 'Classificando…';
+      document.getElementById('errorBox').style.display = 'none';
+
+      try {
+        const imageData = canvas.toDataURL('image/png');
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: imageData })
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data = await res.json();
+        showResult(data);
+
+      } catch (err) {
+        const box = document.getElementById('errorBox');
+        box.style.display = 'block';
+        box.textContent = '⚠️ Não foi possível conectar ao servidor. Verifique se o app.py está rodando em ' + API_URL;
+      }
+
+      btn.disabled = false;
+      btn.textContent = 'Classificar';
+    }
+
+    // ── Exibir resultado ────────────────────────────────────────────
+    function showResult(data) {
+      /*
+        Espera do app.py:
+          { digit: 7, confidence: 0.98, probabilities: [p0, p1, ..., p9] }
+        Se "probabilities" não vier, usa confidence apenas para o dígito predito.
+      */
+      const digit = data.digit;
+      const conf = data.confidence ?? 0;
+      const probs = data.probabilities;  // array opcional com 10 valores
+
+      // Dígito principal
+      const display = document.getElementById('digitDisplay');
+      display.textContent = digit;
+      display.classList.remove('placeholder');
+
+      document.getElementById('confidenceText').textContent =
+        `Confiança: ${(conf * 100).toFixed(1)}%`;
+
+      // Barras
+      for (let i = 0; i <= 9; i++) {
+        const p = probs ? probs[i] : (i === digit ? conf : 0);
+        const pct = (p * 100).toFixed(1);
+        const row = document.getElementById(`row-${i}`);
+        const bar = document.getElementById(`bar-${i}`);
+        const lbl = document.getElementById(`pct-${i}`);
+
+        bar.style.width = pct + '%';
+        lbl.textContent = pct + '%';
+        row.classList.toggle('highlighted', i === digit);
+      }
+    }
+  </script>
+</body>
+
+</html>
